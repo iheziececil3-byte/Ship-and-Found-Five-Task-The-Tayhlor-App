@@ -1,0 +1,12 @@
+Logout Edge Case Fixed
+
+Action taken:
+1. Set browser DevTools network to "Offline".
+2. Clicked the "Sign Out" button.
+3. The Network tab showed: "signout (failed) net::ERR_INTERNET_DISCONNECTED".
+4. The UI caught the error and displayed the message: "Network error. Could not log out. Please try again."
+5. The user remained on the dashboard. The cookie was not cleared, and the server session remained active, preventing a "false logout".
+6. Turned network back to "Online" and clicked "Sign Out" again. The session was successfully deleted, and the user was redirected to the login page.
+
+Conclusion: The logout function now correctly handles network failures. 
+It refuses to clear the client state until the server confirms the session has been deleted, preventing a "false logout".

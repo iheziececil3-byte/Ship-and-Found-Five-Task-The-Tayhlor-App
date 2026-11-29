@@ -1,0 +1,11 @@
+Logout Network Failure Test
+
+Action taken:
+1. Set browser DevTools network to "Offline".
+2. Clicked the "Sign Out" button.
+3. The network tab showed: "signout (failed) net::ERR_INTERNET_DISCONNECTED".
+4. The UI did not redirect. The user remains on the dashboard.
+5. Checked Prisma Studio: The Session row is still present and active.
+
+Conclusion: The network failed during logout. The server never received 
+the request to delete the session. If the UI had cleared the cookie and redirected the user anyway (a false success), the session would remain active in the database. 

@@ -86,15 +86,24 @@ export async function POST(req: Request) {
     const passwordHash = await hashPassword(password);
 
     // Conditional update makes the token single-use even if two requests with
-    // the same link arrive at the same time.
-    const updated = await prisma.user.updateMany({
-      where: {
-        id: user.id,
-        passwordHash: user.passwordHash,
-      },
-      data: {
-        passwordHash,
-      },
+    // the same link arrive at the same time. On success, delete all active
+    // sessions so a password reset signs the user out everywhere.
+    const updated = await prisma.$transaction(async (tx) => {
+      const result = await tx.user.updateMany({
+        where: {
+          id: user.id,
+          passwordHash: user.passwordHash,
+        },
+        data: {
+          passwordHash,
+        },
+      });
+
+      if (result.count === 1) {
+        await tx.session.deleteMany({ where: { userId: user.id } });
+      }
+
+      return result;
     });
 
     if (updated.count !== 1) {
