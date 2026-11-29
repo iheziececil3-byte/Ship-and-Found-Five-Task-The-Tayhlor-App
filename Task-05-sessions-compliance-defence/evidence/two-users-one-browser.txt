@@ -1,0 +1,19 @@
+Two Users, One Browser Test
+
+1. Logged in as Customer A and verified the dashboard displayed "Cee".
+2. Without clicking "Sign Out", navigated to /auth?mode=login and logged in as Customer B.
+3. Refreshed the browser. The dashboard correctly updated to display Customer B's data.
+4. Checked Prisma Studio: Both Session rows (for Customer A and Customer B) exist in the database.
+
+Conclusion: The middleware correctly attached the active cookie to 
+Customer B, preventing any data bleed from Customer A. Both sessions remain active in the database (allowing Customer A to stay logged in on other devices), but the browser only recognizes the most recent login. This proves the browser is not confused and account isolation is secure.
+Database State After Customer B Logged In:
+
+Customer A's Session:
+User ID: cmwrslwrb0000wwya4538pdh2
+Hashed Token: baf127678a5d3d444bd5c4dd320292a04429a5bac955e3eab0b0ad02c36015d6
+
+Customer B's Session:
+User ID: cmwzca99l0000i7sopl0haw37
+Hashed Token: 739c6711b1a5b15d8235323c91860a7e07c569b59eddeb73810c66e6d90708b0
+
