@@ -47,3 +47,5 @@ One job: control what customers are told about their data and how their data req
   Why: Issue 8; Nigerian statutory retention rules require formal legal confirmation rather than invented defaults.
 - PRV-13: OPEN: whether to stay on the Gemini free tier for the pilot with real customers (PRD Q13).
   Why: PRD Q13 says this is decided before the pilot.
+- PRV-14: Owner decision (2026-11-30): a verified customer deletion request anonymises the customer profile and deletes all sessions immediately, then sets a 30-day grace period. After the grace period the daily purge removes remaining personal data but keeps the anonymised `User` row as a tombstone so statutory order, payment, fitting, and append-only audit records keep valid foreign keys. This does not delete protected records and does not decide the separate export timeframe in PRV-10.
+  Why: The owner specified the grace-period flow as a legal account-deletion process while preserving the category-based retention rules in PRV-08.

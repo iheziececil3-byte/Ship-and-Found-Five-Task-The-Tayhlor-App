@@ -35,7 +35,15 @@ export const metadata: Metadata = {
   },
 };
 
-export default function HomePage() {
+interface HomePageProps {
+  searchParams?: {
+    accountDeletion?: string | string[];
+  };
+}
+
+export default function HomePage({ searchParams }: HomePageProps) {
+  const deletionScheduled = searchParams?.accountDeletion === 'scheduled';
+
   return (
     <main className="flex-1 flex flex-col justify-between">
       {/* Brand Navigation Header */}
@@ -56,6 +64,38 @@ export default function HomePage() {
           <UserNav />
         </div>
       </header>
+
+      {deletionScheduled ? (
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
+          <div
+            role="status"
+            className="flex items-start gap-3 rounded-xl border border-success bg-success-container px-4 py-3 shadow-soft"
+          >
+            <svg
+              className="w-5 h-5 flex-shrink-0 text-success"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
+              />
+            </svg>
+            <div>
+              <p className="text-fluid-body-sm font-semibold text-[var(--color-on-success-container)]">
+                Your account has been scheduled for deletion.
+              </p>
+              <p className="mt-1 text-fluid-badge text-[var(--color-on-success-container)]">
+                Your personal details have been anonymised and you have been signed out.
+              </p>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {/* Hero Section */}
       <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-24 flex flex-col items-center text-center">

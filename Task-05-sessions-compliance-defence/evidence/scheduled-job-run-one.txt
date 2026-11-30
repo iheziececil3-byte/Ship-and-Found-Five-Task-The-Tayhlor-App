@@ -1,0 +1,7 @@
+PS C:\Users\ebuka\Desktop\Tayhlor> npm run purge:deleted-users
+
+> tayhlor@0.1.0 purge:deleted-users
+> node scripts/purge-deleted-users.mjs
+
+[purge-deleted-users] start 2026-11-30T07:15:47.545Z environment=TEST
+[purge-deleted-users] finish 2026-11-30T07:15:47.618Z usersDeleted=0 usersPurged=0 failed=0

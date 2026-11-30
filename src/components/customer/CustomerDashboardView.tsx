@@ -112,7 +112,13 @@ export function CustomerDashboardView({ user }: CustomerDashboardViewProps) {
               </div>
             </div>
 
-            {/* Prominent Sign Out Button */}
+            {/* Account Settings and Sign Out */}
+            <Link
+              href="/customer/settings"
+              className="py-2 px-3.5 rounded-lg border border-outline-variant bg-surface-container text-primary text-fluid-body-sm font-medium shadow-soft hover:bg-surface-container-high transition-colors"
+            >
+              Settings
+            </Link>
             <SignOutButton variant="secondary" />
           </div>
         </div>

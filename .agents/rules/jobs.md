@@ -54,4 +54,9 @@ One job: define how scheduled and background work runs, and what each job must d
   Trigger: OPEN: how a request starts, and whether it runs as a job.
   Rules: privacy.md, PRV-08 to PRV-10.
   Why: PRD FR-72 (P1) requires fulfilment. The PRD does not say how requests are handled.
+- JOB-14: Deleted-user purge.
+  Purpose: Find anonymised users whose `scheduledForDeletionAt` has passed, then purge remaining personal data while keeping the anonymised user tombstone for statutory foreign keys.
+  Trigger: Once a day. The hosting schedule is configured by the owner; the agent does not change hosting settings.
+  Rules: privacy.md, PRV-08 and PRV-12; data-model.md, DAT-04 and DAT-13.
+  Why: The owner specified a 30-day grace period as a legal deletion process. The job is repeat-safe and does not delete order, payment, fitting, or append-only audit records.
 
