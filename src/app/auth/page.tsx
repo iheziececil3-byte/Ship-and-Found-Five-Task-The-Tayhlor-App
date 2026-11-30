@@ -421,11 +421,13 @@ function LoginForm({
   registered,
   signUpHref,
   resetHref,
+  onForgotPassword,
 }: {
   callbackUrl: string;
   registered: boolean;
   signUpHref: string;
   resetHref: string;
+  onForgotPassword: (email: string) => void;
 }) {
   const router = useRouter();
 
@@ -605,6 +607,7 @@ function LoginForm({
             <Link
               href={resetHref}
               scroll={false}
+              onClick={() => onForgotPassword(email.trim().toLowerCase())}
               className="inline-block py-1.5 text-fluid-body-sm text-secondary font-medium hover:text-primary hover:underline transition-colors"
             >
               Forgot password?
@@ -1110,12 +1113,14 @@ function ResetPasswordPanel({
   signInHref,
   resetHref,
   token,
+  initialEmail,
 }: {
   signInHref: string;
   resetHref: string;
   token: string;
+  initialEmail: string;
 }) {
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [formSubmitted, setFormSubmitted] = useState(false);
@@ -1417,6 +1422,7 @@ function AuthenticatedPanel({
 function UnifiedAuthPage() {
   const searchParams = useSearchParams();
   const { data: session, status } = useSession();
+  const [carriedResetEmail, setCarriedResetEmail] = useState('');
 
   const mode = resolveMode(searchParams.get('mode'));
   const callbackUrl = resolveCallbackUrl(searchParams.get('callbackUrl'));
@@ -1461,6 +1467,7 @@ function UnifiedAuthPage() {
         signInHref={loginHref}
         resetHref={resetHref}
         token={resetToken}
+        initialEmail={carriedResetEmail}
       />
     );
   }
@@ -1471,6 +1478,7 @@ function UnifiedAuthPage() {
       registered={registered}
       signUpHref={signUpHref}
       resetHref={resetHref}
+      onForgotPassword={setCarriedResetEmail}
     />
   );
 }
