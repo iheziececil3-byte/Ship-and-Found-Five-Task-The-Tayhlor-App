@@ -7,16 +7,15 @@ export function UserNav() {
   const { data: session, status } = useSession();
 
   if (status === 'authenticated' && session?.user) {
-    const dashboardHref =
-      session.user.role === 'TAILOR' ? '/tailor/orders' : '/customer/dashboard';
+    const isTailor = session.user.role === 'TAILOR';
 
     return (
       <div className="flex items-center gap-3">
         <Link
-          href={dashboardHref}
+          href={isTailor ? '/tailor/dashboard' : '/customer/dashboard'}
           className="inline-flex items-center justify-center py-2 px-3.5 rounded-lg text-fluid-label font-semibold bg-primary text-on-primary shadow-soft hover:opacity-95 transition-opacity"
         >
-          Dashboard
+          {isTailor ? 'Tailor Dashboard' : 'Dashboard'}
         </Link>
         <div className="text-right hidden sm:block">
           <span className="text-fluid-body-sm font-semibold text-primary block leading-tight">

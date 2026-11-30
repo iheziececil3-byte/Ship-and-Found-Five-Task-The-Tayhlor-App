@@ -267,3 +267,91 @@ export function sendWelcomeEmailInBackground(input: {
     console.error('Welcome email background send failed:', error);
   });
 }
+
+function formatKoboAsNaira(kobo: number): string {
+  return new Intl.NumberFormat('en-NG', {
+    style: 'currency',
+    currency: 'NGN',
+  }).format(kobo / 100);
+}
+
+function formatCompletionDate(date: Date): string {
+  return new Intl.DateTimeFormat('en-NG', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(date);
+}
+
+/**
+ * FR-51: the customer is notified after the tailor has accepted the order.
+ * Only recorded values are included; no date, price, or payment status is
+ * inferred by this template.
+ */
+export async function sendOrderAcceptedEmail(input: {
+  to: string;
+  fullName: string;
+  garmentType: string;
+  quotedTotalKobo: number;
+  proposedCompletionDate: Date;
+}): Promise<void> {
+  const safeName = escapeHtml(input.fullName);
+  const safeGarment = escapeHtml(input.garmentType);
+  const formattedTotal = formatKoboAsNaira(input.quotedTotalKobo);
+  const formattedDate = formatCompletionDate(input.proposedCompletionDate);
+
+  const html = `
+    <div style="font-family: ${EMAIL_FONT_STACK}; color: ${EMAIL_NAVY}; max-width: 560px; margin: 0 auto; padding: 32px; background-color: #ffffff;">
+      <h1 style="font-family: ${EMAIL_FONT_STACK}; color: ${EMAIL_NAVY}; font-size: 24px; font-weight: 600; margin: 0 0 20px;">
+        Your Tayhlor order has been accepted
+      </h1>
+      <p style="font-family: ${EMAIL_FONT_STACK}; color: ${EMAIL_NAVY}; font-size: 15px; line-height: 1.6; margin: 0 0 16px;">
+        Hello ${safeName},
+      </p>
+      <p style="font-family: ${EMAIL_FONT_STACK}; color: ${EMAIL_NAVY}; font-size: 15px; line-height: 1.6; margin: 0 0 24px;">
+        The tailor has accepted your ${safeGarment} order. The recorded details are below.
+      </p>
+      <div style="font-family: ${EMAIL_FONT_STACK}; color: ${EMAIL_NAVY}; font-size: 15px; line-height: 1.7; border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px 20px; margin-bottom: 24px;">
+        <strong>Quoted total:</strong> ${formattedTotal}<br />
+        <strong>Proposed completion date:</strong> ${formattedDate}
+      </div>
+      <p style="font-family: ${EMAIL_FONT_STACK}; color: ${EMAIL_NAVY}; font-size: 15px; line-height: 1.6; margin: 0 0 16px;">
+        Your 70% deposit is now available in your customer dashboard. Work begins only after Paystack confirms the deposit.
+      </p>
+      <p style="font-family: ${EMAIL_FONT_STACK}; color: ${EMAIL_NAVY}; font-size: 13px; line-height: 1.6; margin-top: 28px; padding-top: 20px; border-top: 1px solid #e5e7eb;">
+        The Tayhlor Team
+      </p>
+    </div>
+  `;
+
+  await sendEmail({
+    to: input.to,
+    subject: 'Your Tayhlor order has been accepted',
+    text: [
+      `Hello ${input.fullName},`,
+      '',
+      `The tailor has accepted your ${input.garmentType} order.`,
+      `Quoted total: ${formattedTotal}`,
+      `Proposed completion date: ${formattedDate}`,
+      '',
+      'Your 70% deposit is now available in your customer dashboard. Work begins only after Paystack confirms the deposit.',
+      '',
+      'The Tayhlor Team',
+    ].join('\n'),
+    html,
+  });
+}
+
+/** Avoid holding the acceptance response open while SMTP delivers the email. */
+export function sendOrderAcceptedEmailInBackground(input: {
+  to: string;
+  fullName: string;
+  garmentType: string;
+  quotedTotalKobo: number;
+  proposedCompletionDate: Date;
+}): void {
+  void sendOrderAcceptedEmail(input).catch((error) => {
+    console.error('Order accepted email background send failed:', error instanceof Error ? error.name : 'UnknownError');
+  });
+}

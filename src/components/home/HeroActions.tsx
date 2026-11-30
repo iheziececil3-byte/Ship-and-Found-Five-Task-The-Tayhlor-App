@@ -7,8 +7,8 @@ export function HeroActions() {
   const { data: session, status } = useSession();
 
   if (status === 'authenticated' && session?.user) {
-    const dashboardHref =
-      session.user.role === 'TAILOR' ? '/tailor/orders' : '/customer/dashboard';
+    const isTailor = session.user.role === 'TAILOR';
+    const dashboardHref = isTailor ? '/tailor/dashboard' : '/customer/dashboard';
 
     return (
       <div className="mt-10 flex flex-col items-center gap-4 max-w-xl w-full">
@@ -26,7 +26,7 @@ export function HeroActions() {
             href={dashboardHref}
             className="inline-flex items-center justify-center py-3 px-6 rounded-lg text-fluid-label font-medium bg-primary text-on-primary shadow-soft hover:opacity-95 transition-opacity"
           >
-            Go to Customer Dashboard →
+            {isTailor ? 'Go to Tailor Dashboard →' : 'Go to Customer Dashboard →'}
           </Link>
           <button
             type="button"
