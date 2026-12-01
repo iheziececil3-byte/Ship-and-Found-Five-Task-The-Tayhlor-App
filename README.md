@@ -15,32 +15,38 @@ Tayhlor replaces scattered informal messaging channels, physical paper ledgers, 
 ## 2. Status
 
 ### Completed
-- **Design System Implementation**: Integrated Material Design 3 design tokens in `src/styles/tokens.css` and mapped them to `tailwind.config.ts`, establishing semantic color roles (`primary`, `secondary`, `surface`, `outline-variant`), a 15-style typography scale using `Lora` and `Manrope`, and 3-tier elevation shadows (`soft`, `medium`, `hard`).
-- **Application Shell & Layout**: Established Next.js 14 App Router layout (`src/app/layout.tsx`) with font optimization, client-side session hydration via `SessionProvider`, and responsive marketing landing page (`src/app/page.tsx`).
-- **Authentication Infrastructure**: NextAuth.js v4 configuration is centralized at `src/lib/auth.ts` (exported as `authOptions` and served via `src/app/api/auth/[...nextauth]/route.ts`). The implementation uses a stateless JWT session strategy (`strategy: 'jwt'`) with an inactivity expiration window of seven days (`maxAge: 7 * 24 * 60 * 60`, or 604,800 seconds) in accordance with requirement `ACC-08`. Standard NextAuth session and token types are augmented in `src/types/next-auth.d.ts` to support application roles, populating the user's assigned role (`CUSTOMER` or `TAILOR`) into both the JWT token and the active client session through custom `jwt` and `session` callbacks. Live user authentication is handled via the Credentials provider, which validates submitted email and password inputs against server-side Zod schemas (`src/lib/validations/auth.ts`), verifies bcrypt password hashes against the database `User` record, and returns generic authentication failures (`ACC-07`) if credentials do not match.
-- **Customer Registration Endpoint**: API route (`src/app/api/auth/register/route.ts`) enforcing server-side Zod validation (`src/lib/validations/auth.ts`), password hashing with 12 salt rounds via `bcryptjs`, duplicate email conflict handling (HTTP 409 and Prisma `P2002` error catching), and test-environment data labeling (`recordEnvironment`).
-- **Authentication Interface**: Unified SPA auth page (`src/app/auth/page.tsx`) that renders the sign-in, sign-up, and password-reset views from the `mode` URL query parameter (`/auth?mode=login`, `/auth?mode=signup`, `/auth?mode=reset`) using conditional rendering, with active session detection, graceful degradation when optional OAuth credentials are omitted, and form error feedback.
-- **Session-Aware Navigation**: Dynamic header navigation (`src/components/navigation/UserNav.tsx`) and hero callouts (`src/components/home/HeroActions.tsx`) displaying authenticated user identity, role badges, and functional client-side sign-out (`signOut({ callbackUrl: '/' })`).
-- **Database Schema Foundation**: Comprehensive Prisma schema (`prisma/schema.prisma`) declaring 10 core domain and audit models (`User`, `Business`, `Measurement`, `Order`, `OrderStatusAudit`, `Payment`, `Fitting`, `FAQDocument`, `FAQChunk`, `ContactAudit`) with integer kobo money representations and test data isolation tags.
-- **Database Baseline Migration**: Version-controlled initial PostgreSQL migration (`prisma/migrations/20261102151000_init/migration.sql`) tracking table DDL, foreign key relationships, indexes, and enumeration types.
-- **Route Authorization Middleware**: Edge-compatible middleware (`src/middleware.ts`) enforcing role-based access control, blocking non-tailors from `/tailor/*` routes with HTTP 403 Forbidden, and requiring active sessions for protected paths.
-- **Branching & Pull Request Workflow**: Successfully created a feature branch (`feature01-information-design`), implemented updates, opened a Pull Request, and merged it into `master`: [Pull Request #1: Information Design & Fluid Typography](https://github.com/iheziececil3-byte/Ship-and-Found-Five-Task-The-Tayhlor-App/pull/1).
+- **Design System & Typography (`Task-01`)**: Integrated Material Design 3 design tokens in `src/styles/tokens.css` and mapped them to `tailwind.config.ts`, establishing semantic color roles (`primary`, `secondary`, `surface`, `outline-variant`), a 15-style fluid typography scale using `Lora` and `Manrope`, 3-tier elevation shadows (`soft`, `medium`, `hard`), and custom browser head assets (`src/app/icon.svg`, `src/app/opengraph-image.tsx`).
+- **Application Shell & Role-Aware Navigation**: Established Next.js 14 App Router layout (`src/app/layout.tsx`) with font optimization, client-side session hydration via `SessionProvider` (`src/components/providers/SessionProvider.tsx`), responsive landing page (`src/app/page.tsx`, including scheduled account-deletion confirmation banner), and session/role-aware `UserNav` (`src/components/navigation/UserNav.tsx`) and `HeroActions` (`src/components/home/HeroActions.tsx`).
+- **Database-Backed Sessions & Custom Prisma Adapter**: Upgraded NextAuth.js v4 (`src/lib/auth.ts`) from stateless JWT tokens to database-backed sessions (`strategy: 'database'`) backed by a custom Prisma adapter (`src/lib/db-adapter.ts`). Logins via `/api/auth/sign-in` (`src/app/api/auth/sign-in/route.ts`) or Google OAuth generate a fresh cryptographically random opaque session token (`src/lib/session-token.ts`), store only its SHA-256 hash in the `Session` table, and set an `HttpOnly`, `SameSite=Lax` (and `Secure` in production) session cookie (`src/lib/session-cookie.ts`) with a 7-day expiry (`SESSION_MAX_AGE_SECONDS`).
+- **Customer Registration, Breach Checking & Hard-Gated Email Verification (`FR-01`, `FR-05`)**:
+  - `POST /api/auth/register` (`src/app/api/auth/register/route.ts`) validates payloads with Zod (`src/lib/validations/auth.ts`), prevents duplicate emails (`409` / Prisma `P2002`), checks candidate passwords against Have I Been Pwned via k-anonymity (`src/lib/breached-passwords.ts`, failing closed with HTTP `503` if the lookup is unavailable), hashes passwords with 12 rounds of `bcryptjs` (`src/lib/passwords.ts`), generates a 6-digit numeric code via `crypto.randomInt` expiring in 7 minutes (`src/lib/verification-code.ts`), applies `recordEnvironment` isolation tags, and dispatches welcome and verification emails asynchronously.
+  - Verification routes (`src/app/auth/verify/page.tsx`, `src/app/api/auth/verify-email/route.ts`, `src/app/api/auth/resend-verification/route.ts`) enforce single-use 6-digit codes, clear the code immediately upon verification, and issue a single-use handshake token (`src/lib/verification-token.ts`) to start a database session automatically (`Hard Gating` shipped on `master`; a `Soft Gating` variant was also built and committed separately on branch `feature/soft-gating`).
+- **Password Reset by Email & Multi-Device Session Invalidation (`FR-03`)**:
+  - `POST /api/auth/password-reset` and `POST /api/auth/password-reset/confirm` (`src/app/api/auth/password-reset/route.ts`, `src/app/api/auth/password-reset/confirm/route.ts`) issue single-use stateless HMAC links (`src/lib/password-reset.ts`), return non-enumerating responses, enforce HIBP breach checks on new passwords, perform conditional atomic password updates, and delete all active `Session` rows for the user inside a transaction so password resets sign out every device.
+- **Unified Auth Page & Privacy-Safe State Carry-Over (`src/app/auth/page.tsx`)**: Renders sign-in, sign-up, and password-reset views from URL parameters using local React state (`useState`). Clicking **"Forgot password?"** preserves the typed email in `UnifiedAuthPage` state (`carriedResetEmail`) rather than placing PII into URL query strings.
+- **Transactional SMTP Email Delivery (`src/lib/email.ts`)**: Replaced sandbox-restricted email delivery with Nodemailer over SMTP (supporting Brevo/Gmail SMTP) through a single `sendEmail` transport path, with branded HTML + plain-text templates for verification codes, welcome messages, password resets, and order acceptance notifications.
+- **IP-Based Sliding-Window Rate Limiting & Retry Countdown (`src/lib/rate-limit.ts`, `src/middleware.ts`)**: Protects `/api/auth/register`, `/api/auth/sign-in`, `/api/auth/password-reset`, `/api/auth/password-reset/confirm` (5 requests per 1 minute per IP) and `/api/auth/resend-verification`, `/api/auth/verify-email` (5 requests per 10 minutes per IP) via Upstash Redis (`@upstash/ratelimit`, `@upstash/redis`) with an in-memory local fallback, failing closed (`503`) on remote store errors. Sets `RateLimit-*` / `Retry-After` headers and a client retry cookie consumed by `useRateLimitCountdown` (`src/lib/use-rate-limit-countdown.ts`).
+- **Route Protection & Role Segregation (`src/middleware.ts`)**: Enforces authentication and role checks across `/customer/*`, `/tailor/*`, `/api/customer/*`, and `/api/tailor/*` by verifying database sessions via `/api/auth/session`, returning `401` on unauthenticated API calls, redirecting unauthenticated page requests to `/auth?mode=login`, and returning `403 Forbidden` on cross-role access.
+- **Customer Dashboard, Reliable Logout & Legal Account Deletion (`FR-72`, `FR-73`)**:
+  - Built `/customer/dashboard` (`src/app/customer/dashboard/page.tsx`, `src/components/customer/CustomerDashboardView.tsx`), terms/privacy disclosures (`src/app/terms/page.tsx`, `src/components/terms/TermsContent.tsx`, `src/components/terms/TermsModal.tsx`), and network-resilient `SignOutButton` (`src/components/customer/SignOutButton.tsx`) that waits for server session revocation before redirecting so offline failures cannot cause a false logout.
+  - Built `/customer/settings` (`src/app/customer/settings/page.tsx`, `src/components/customer/AccountDeletionPanel.tsx`) and `DELETE /api/user/delete-request` (`src/app/api/user/delete-request/route.ts`), which anonymises profile fields (`fullName`, `email`, `phone`, `passwordHash`, `googleSubject`), deletes all sessions, clears the cookie, and sets a 30-day `scheduledForDeletionAt` grace period (`isAnonymised: true`) while preserving the `User` tombstone for statutory financial foreign keys.
+  - Added idempotent scheduled purge script (`scripts/purge-deleted-users.mjs`, run via `npm run purge:deleted-users`) to wipe `Session`, `Measurement`, `AssistantMessage`, and personal `ContactAudit` values once the 30-day grace period elapses.
+- **Tailor Dashboard & Order Acceptance (`FR-30`, `FR-31`, `FR-33`, `FR-51`)**: Built `/tailor/dashboard` (`src/app/tailor/dashboard/page.tsx`, `src/components/tailor/TailorDashboardView.tsx`) with page-level `TAILOR` role enforcement and `acceptOrder` server action (`src/app/tailor/dashboard/actions.ts`), allowing the tailor to accept `SUBMITTED` orders with an exact NGN quote (stored in integer kobo) and proposed completion date, write an append-only `OrderStatusAudit` record in a database transaction, and trigger `sendOrderAcceptedEmailInBackground`.
+- **Database Schema & Migrations (`prisma/schema.prisma`)**: Expanded to 13 Prisma models (`User`, `Session`, `Business`, `Measurement`, `Order`, `OrderStatusAudit`, `Fitting`, `Payment`, `PaymentAttempt`, `FAQDocument`, `FAQChunk`, `AssistantMessage`, `ContactAudit`) across 10 version-controlled migrations (`20261102151000_init` through `20261130120000_add_account_deletion_fields`).
+- **Branching, PR & Bootcamp Defence Artifacts**: Completed PR workflow ([Pull Request #1](https://github.com/iheziececil3-byte/Ship-and-Found-Five-Task-The-Tayhlor-App/pull/1)), aligned `docs/tayhlor_prd_v0.4.md`, `AGENTS.md`, and `.agents/rules/*` with implemented verification/deletion behavior, and compiled engineering artifacts across `Task-01-design-system/` through `Task-05-sessions-compliance-defence/`.
 
 ### Partially completed
-- **Database Model Operationalization vs. Schema Definitions**: A rigorous distinction exists between database schema definitions and live runtime application functionality. The Prisma schema (`prisma/schema.prisma`) and baseline PostgreSQL migration (`prisma/migrations/20261102151000_init/migration.sql`) define a total of 10 models (`User`, `Business`, `Measurement`, `Order`, `OrderStatusAudit`, `Payment`, `Fitting`, `FAQDocument`, `FAQChunk`, `ContactAudit`). However, an audit of the runtime codebase confirms that only the `User` model is currently queried or mutated by live application code (during customer registration in `src/app/api/auth/register/route.ts` and credential verification in `src/lib/auth.ts`). The remaining 9 models—including core domain entities such as `Order`, `Measurement`, `Payment`, and `Fitting`, as well as `Business`, `FAQDocument`, `FAQChunk`, `OrderStatusAudit`, and `ContactAudit`—are defined in the schema but do not currently possess runtime API routes, server actions, or mutation pipelines. They must not be described as fully operational, implemented business workflows, or working application features until corresponding service layers are implemented.
-- **Authentication Lifecycle**: Customer registration, password sign-in, and session termination are operational. However, Google OAuth account linking confirmation (FR-01), email password reset (FR-03), and mandatory email verification gates before ordering (FR-05) remain unbuilt.
-- **Protected Route Middleware**: Route boundaries for `/customer/*` and `/tailor/*` are configured in `src/middleware.ts`, but the underlying destination pages under those route hierarchies are not yet implemented.
+- **Database Model Operationalization**: `User`, `Session`, `Order`, `OrderStatusAudit`, `Measurement`, `AssistantMessage`, and `ContactAudit` are actively queried/mutated by runtime auth, tailor acceptance, deletion, and purge flows. The remaining schema models (`Business`, `Fitting`, `Payment`, `PaymentAttempt`, `FAQDocument`, `FAQChunk`) are defined in Prisma and migrations but do not yet have full end-to-end UI or API workflows.
+- **Customer & Tailor Workflows**: The `/customer/dashboard` shell, `/customer/settings` deletion flow, and `/tailor/dashboard` `SUBMITTED`-order acceptance flow are operational; customer measurement CRUD, customer order submission/cancellation, order status filtering, decline reasons, fitting logs, and tailor contact edits remain to be wired up.
+- **Google OAuth Account Linking (`FR-01`)**: Google OAuth integrates with `prismaAdapter`, while explicit confirmation before linking an existing email/password account remains unbuilt.
 
 ### Not started
-- **Customer Measurement Management (FR-10, FR-11)**: Interfaces and endpoints for customers to create, update, and delete measurement profiles, as well as the creation of immutable measurement snapshots upon order submission.
-- **Order Lifecycle & Workflow (FR-20 – FR-33)**: Order submission forms, tailor incoming queue, price quote and completion date entry on acceptance, decline with reason, and state transitions (`SUBMITTED` -> `ACCEPTED` -> `IN_PROGRESS` -> `READY_FOR_COLLECTION` -> `COMPLETED`).
-- **Fitting Records (FR-33, PRD 8.4)**: Interface and server actions to record garment fitting appointments with `SATISFACTORY` or `ALTERATIONS_REQUIRED` outcomes.
-- **Paystack Payment Processing (FR-40 – FR-46)**: Server-side 70% deposit and 30% balance calculations, Paystack checkout redirection, cryptographic webhook signature verification, server-to-server transaction verification, and manual refund logging.
-- **Customer & Tailor Dashboards (FR-44, FR-50)**: Live order tracking views, payment history tables, and tailor contact detail management with audit logging (FR-34).
-- **Transactional Email Dispatch (FR-51)**: Integration with Nodemailer SMTP to dispatch automated notifications when orders are accepted, declined, paid, ready, or refunded.
-- **AI FAQ Assistant (FR-60 – FR-64)**: Retrieval-Augmented Generation (RAG) assistant using Google Gemini embeddings and pgvector similarity search over tailor-approved documents, including strict decline responses and source document citations.
-- **Data Privacy & Compliance Controls (FR-72, FR-73)**: Customer data export mechanisms, account deletion workflows under category-based retention policies, and formal privacy notice disclosures.
-- **Automated Test Suite (SEC-12, FR-04)**: Automated unit, integration, and end-to-end test suites covering authentication, role permissions, and record ownership.
+- **Customer Measurement Management (`FR-10`, `FR-11`)**: Customer-facing UI and APIs to create, edit, and delete measurement profiles, plus immutable measurement snapshot capture on order submission.
+- **Remaining Order Lifecycle & Fitting Records (`FR-20` – `FR-33`)**: Customer order submission form, tailor decline/cancel actions, progress transitions (`IN_PROGRESS`, `READY_FOR_COLLECTION`, `COMPLETED`), and `Fitting` recording (`SATISFACTORY` / `ALTERATIONS_REQUIRED`).
+- **Paystack Payment Processing (`FR-40` – `FR-46`)**: Server-side 70% deposit and 30% balance checkout initiation, Paystack webhook HMAC verification, server-side transaction verify endpoint, missed-webhook re-check job, and manual refund logging.
+- **AI FAQ Assistant (`FR-60` – `FR-64`)**: Tailor FAQ document approval workflow, heading/paragraph chunking, Google Gemini embeddings with `pgvector` similarity retrieval, source citations, and strict decline responses.
+- **Customer Personal Data Export (`FR-72`)**: Self-service export of customer profile, measurement, and order records.
+- **Automated Test Suite (`SEC-12`, `FR-04`)**: Automated integration and authorization tests across every page and API route.
 
 ---
 
@@ -48,17 +54,19 @@ Tayhlor replaces scattered informal messaging channels, physical paper ledgers, 
 
 | Technology | Role in Project | Selection Rationale | Usage Status |
 | :--- | :--- | :--- | :--- |
-| **Next.js 14 (App Router)** | Full-Stack Application Framework | Selected as the core locked framework per PRD Section 1. Provides a unified React Server Component model, built-in API route handlers, layout nesting, and edge middleware without managing a detached backend. | Operational in application shell, auth pages, and API routes. |
-| **TypeScript 5** | Static Type System | Enforces strict compile-time type safety across database models, API payloads, validation schemas, and UI components. Eliminates common runtime type errors. | Operational throughout `src/` and configuration files. |
-| **Prisma ORM 5.21** | Data Modeling & Query Layer | Locked per PRD Section 1 & 8.2. Generates deterministic TypeScript database clients, manages version-controlled migration files, and provides type-safe SQL query generation. | Operational; schema and migration defined; `User` model actively queried. |
-| **PostgreSQL** | Relational Database | Selected per PRD Q12 and `database.md` (provisioned via Vercel Postgres in production, local instance in development). Provides ACID transaction guarantees for two-stage payments and supports the `pgvector` extension for future RAG document search. | Operational locally on port 5433; baseline schema migrated. |
-| **Auth.js / NextAuth 4.24** | Authentication & Session Management | Adopted working assumption per PRD Q6 and `accounts-and-access.md`. Manages signed JWT session cookies, credential authorization, and middleware token validation without external vendor lock-in. | Operational for email/password credentials and session state. |
-| **Tailwind CSS 3.4** | Utility-First CSS Framework | Implements the Task 1 Design System. Uses custom CSS custom property abstractions to deliver Material Design 3 semantic color tokens, elevation shadows, and responsive layouts. | Operational across all frontend components. |
-| **Zod 3.23** | Schema Validation | Enforces strict server-side boundary validation (SEC-07) for incoming registration and sign-in payloads, preventing injection and malformed inputs. | Operational in auth validation routes. |
-| **bcryptjs 2.4** | Password Hashing | Provides cryptographic salting and hashing (12 rounds) for customer passwords prior to database storage, preventing plaintext credential exposure. | Operational in `src/lib/passwords.ts` and registration route. |
-| **Paystack (Planned)** | Payment Gateway | Designated in PRD Section 1 & `payments.md` as the exclusive payment provider for NGN transactions (deposit and balance). Deferred until payment milestone. | Not installed or integrated; configuration placeholders documented. |
-| **Nodemailer** | Transactional Email | Sends all application email through SMTP (Gmail in this setup) for verification codes, password resets, and future status notifications. | Installed and integrated in `src/lib/email.ts`; SMTP configuration documented. |
-| **Google Gemini API (Planned)** | Vector Embeddings & RAG | Designated in PRD Section 7 & `faq-assistant.md` for document chunk embedding and grounded question answering against tailor-approved business documents. | Not installed or integrated; configuration placeholders documented. |
+| **Next.js 14 (App Router)** | Full-Stack Application Framework | Locked framework per PRD Section 1. Provides React Server Components, server actions, API route handlers, and Edge middleware in one codebase. | Operational across `src/app/`, server actions, API routes, and `src/middleware.ts`. |
+| **TypeScript 5** | Static Type System | Enforces compile-time type safety across Prisma models, Zod schemas, NextAuth augmentations, and UI components. | Operational across `src/`, `prisma/`, and configuration files. |
+| **Prisma ORM 5.21** | Data Modeling & Query Layer | Locked per PRD Section 1 & 8.2. Generates deterministic TypeScript clients and manages version-controlled SQL migrations. | Operational with 13 models and 10 migrations (`User`, `Session`, `Order`, `OrderStatusAudit` active in app; `Measurement`, `AssistantMessage`, `ContactAudit` handled in purge job). |
+| **PostgreSQL** | Relational Database | Selected per PRD Q12 and `database.md` (Vercel Postgres with `pgvector` in production; local PostgreSQL in dev). Provides ACID transactions and vector search readiness. | Operational locally; 10 SQL migrations defined in `prisma/migrations/`. |
+| **Auth.js / NextAuth 4.24** | Authentication & Database Sessions | Adopted working assumption per PRD Q6 and `accounts-and-access.md`. Paired with `prismaAdapter` (`strategy: 'database'`) for revocable server-side sessions and Google OAuth support. | Operational for database sessions, `/api/auth/sign-in`, sign-out, and optional Google OAuth. |
+| **Tailwind CSS 3.4** | Utility-First CSS Framework | Implements the Task 1 Design System via CSS custom property tokens (`src/styles/tokens.css`), typography classes, and responsive layouts. | Operational across all frontend components. |
+| **Zod 3.23** | Schema Validation | Enforces strict server-side boundary validation (`SEC-07`) and input normalization across auth and account payloads. | Operational across `src/lib/validations/auth.ts` and API routes. |
+| **bcryptjs 2.4** | Password Hashing | Provides salted password hashing (12 salt rounds) before database storage (`SEC-09`). | Operational in `src/lib/passwords.ts`, registration, sign-in, and password reset. |
+| **Upstash Redis (`@upstash/ratelimit`, `@upstash/redis`)** | Distributed Rate Limiting | Provides sliding-window IP rate limiting across serverless instances, falling back to an in-memory sliding window in local development. | Operational in `src/lib/rate-limit.ts` and `src/middleware.ts`. |
+| **Have I Been Pwned Range API** | Compromised Password Check | Checks candidate passwords via k-anonymity (only a 5-character SHA-1 prefix is sent) during sign-up and password reset. | Operational in `src/lib/breached-passwords.ts`. |
+| **Nodemailer 7** | Transactional SMTP Email | Sends all application email through configurable SMTP (Brevo/Gmail), avoiding vendor lock-in and sandbox recipient limits. | Operational in `src/lib/email.ts` (verification codes, welcome, password resets, order acceptance). |
+| **Paystack (Planned)** | Payment Gateway | Exclusive NGN payment provider (`PRD 5.1`, `payments.md`) for 70% deposits and 30% balances. | Planned; `Payment` & `PaymentAttempt` tables and `.env.example` keys prepared. |
+| **Google Gemini API (Planned)** | Vector Embeddings & FAQ RAG | Designated in PRD Section 7 & `faq-assistant.md` for approved document embeddings and grounded FAQ answers. | Planned; `FAQDocument`, `FAQChunk`, and `AssistantMessage` models prepared. |
 
 ---
 
@@ -79,7 +87,6 @@ cd Ship-and-Found-Five-Task-The-Tayhlor-App
 ```
 
 ### 2. Install Project Dependencies
-Install the locked dependencies using npm:
 ```bash
 npm install
 ```
@@ -91,24 +98,22 @@ cp .env.example .env
 ```
 Open `.env` in an editor and update the required values for your local environment:
 - **`POSTGRES_PRISMA_URL`**: Set your PostgreSQL connection string (e.g., `postgresql://postgres:yourpassword@localhost:5433/tayhlor?schema=public`).
-  - *Note for standard local PostgreSQL*: Ensure `pgbouncer=true` is omitted from your local URL if you are connecting directly to PostgreSQL without a PgBouncer proxy.
+  - *Note for standard local PostgreSQL*: Ensure `&pgbouncer=true` is omitted from your local URL if you are connecting directly to PostgreSQL without a PgBouncer proxy.
 - **`POSTGRES_URL_NON_POOLING`**: For local development, set this to the same connection string as `POSTGRES_PRISMA_URL`.
 - **`NEXTAUTH_SECRET`**: Generate a secure random string (e.g., via `openssl rand -base64 32`) and assign it here.
 - **`NEXTAUTH_URL`**: Keep as `http://localhost:3000`.
 - **`RECORD_ENVIRONMENT`**: Keep as `"TEST"` for local development.
+- **`SMTP_*`**: Configure SMTP credentials (e.g., Brevo or Gmail SMTP with App Password) so verification codes and password resets can be delivered.
+- **`UPSTASH_REDIS_REST_*`**: Optional locally (falls back to an in-memory sliding window when omitted); required in production.
 
 ### 4. Prepare the Database
-Ensure your PostgreSQL instance has a database matching your connection string (for example, named `tayhlor`). If the database does not exist, create it:
+Ensure your PostgreSQL instance has a database matching your connection string (for example, named `tayhlor`). If it does not exist, create it:
 ```bash
-# Using PostgreSQL command-line client
 createdb -U postgres tayhlor
 ```
-Generate the Prisma Client types:
+Generate the Prisma Client types and apply the pending migrations manually:
 ```bash
 npx prisma generate
-```
-Apply the baseline database migration:
-```bash
 npx prisma migrate deploy
 ```
 
@@ -119,21 +124,18 @@ npm run dev
 
 ### 6. Verify the Application
 1. Open your browser and navigate to `http://localhost:3000`.
-2. Verify that the Tayhlor marketing landing page renders with the brand heading, typography, and action buttons.
-3. Click **"Get Started"** or visit `http://localhost:3000/auth?mode=signup`.
-4. Register a test customer account with a name, email, phone number, and password (minimum 8 characters).
-5. Upon successful creation, you are automatically signed in and redirected to `/`.
-6. Confirm that the header now displays your name, a `"CUSTOMER"` badge, and a **"Sign Out"** button.
-7. (Optional) In a separate terminal, open Prisma Studio to view the stored database record:
-   ```bash
-   npx prisma studio
-   ```
-   Open `http://localhost:5555` and inspect the `User` table to verify row persistence.
+2. Click **"Get Started"** or visit `http://localhost:3000/auth?mode=signup`.
+3. Register a test customer account with a full name, email, phone number, and non-breached password.
+4. You will be routed to `/auth/verify` (Hard Gating). Enter the 6-digit verification code sent to your email (expires in 7 minutes) to verify your account and start your database session on `/customer/dashboard`.
+5. Optional checks:
+   - Run the scheduled purge script safely: `npm run purge:deleted-users`
+   - Open Prisma Studio (`npx prisma studio`) to inspect the `User` and `Session` tables (tokens are stored only as SHA-256 hashes in `Session.hashedToken`).
 
 ### Common Troubleshooting
-- **Database Connection Refused (`ECONNREFUSED`)**: Verify that PostgreSQL is actively running on the configured host and port, and check credentials in `.env`.
-- **Unique Constraint Violation (`P2002`)**: Registration fails if an account with that email already exists. Use a unique email or navigate to `/auth?mode=login`.
-- **Missing Secret Warning**: If NextAuth logs a warning about missing secrets, confirm that `NEXTAUTH_SECRET` is populated in `.env` and restart the development server.
+- **Database Connection Refused (`ECONNREFUSED`)**: Verify PostgreSQL is running on the configured host/port and credentials in `.env` match.
+- **Unique Constraint Violation (`P2002`)**: Registration fails with HTTP `409` if an account with that email already exists.
+- **Missing Secret Warning**: Confirm `NEXTAUTH_SECRET` is populated in `.env` and restart the server.
+- **Breach Lookup Unavailable (`503`)**: Sign-up and password reset fail closed if the outbound Have I Been Pwned API call cannot complete.
 
 ---
 
@@ -143,33 +145,30 @@ The table below lists all environment variables defined across the codebase, Pri
 
 | Variable Name | Purpose | Required | Where or Why Used |
 | :--- | :--- | :--- | :--- |
-| `POSTGRES_PRISMA_URL` | Pooled connection string for application runtime database queries | **Required** | Referenced in `prisma/schema.prisma` (`url = env(...)`) for all runtime Prisma Client queries. |
-| `POSTGRES_URL_NON_POOLING` | Direct unpooled connection string for migrations and CLI operations | **Required** | Referenced in `prisma/schema.prisma` (`directUrl = env(...)`) for Prisma CLI migrations. |
-| `POSTGRES_URL` | Generic pooled runtime connection string for Vercel Postgres hosting | Optional in local dev | Documented in `env.md` for production connection pooling. |
-| `POSTGRES_USER` | Database username component | Optional | Provided for reference in Vercel Postgres connection breakdowns. |
-| `POSTGRES_HOST` | Database host component | Optional | Provided for reference in Vercel Postgres connection breakdowns. |
-| `POSTGRES_PASSWORD` | Database password component | Optional | Provided for reference in Vercel Postgres connection breakdowns. |
-| `POSTGRES_DATABASE` | Database name component | Optional | Provided for reference in Vercel Postgres connection breakdowns. |
-| `RECORD_ENVIRONMENT` | Marker distinguishing `LIVE`, `TEST`, and `PREVIEW` records | Optional (defaults to `LIVE`) | Read in `src/app/api/auth/register/route.ts` to tag new customer accounts for test isolation. |
-| `NEXTAUTH_URL` | Canonical base URL for NextAuth callbacks and redirects | **Required** (in production) | Used by NextAuth to construct absolute callback and redirection URLs. |
-| `NEXTAUTH_SECRET` | Cryptographic secret used to encrypt and hash JWT session tokens | **Required** | Read in `src/lib/auth.ts` to secure user session cookies. |
-| `UPSTASH_REDIS_REST_URL` | Upstash Redis REST URL for the shared rate-limit store | Optional locally, required in production | Read in `src/lib/rate-limit.ts`; when absent, local development uses an in-memory sliding window. |
-| `UPSTASH_REDIS_REST_TOKEN` | Upstash Redis REST token for the shared rate-limit store | Optional locally, required in production | Read in `src/lib/rate-limit.ts`; when absent, local development uses an in-memory sliding window. |
-| `GOOGLE_CLIENT_ID` | Client ID for Google OAuth authentication | Optional | Read in `src/lib/auth.ts` to conditionally activate the Google sign-in provider. |
-| `GOOGLE_CLIENT_SECRET` | Client Secret for Google OAuth authentication | Optional | Read in `src/lib/auth.ts` in conjunction with `GOOGLE_CLIENT_ID`. |
-| `PAYSTACK_SECRET_KEY` | Paystack secret key for transaction verification and refunds | Planned | Specified in `payments.md` and `.env.example` for server-side Paystack API calls. |
-| `PAYSTACK_PUBLIC_KEY` | Paystack public key for client-side checkout initiation | Planned | Specified in `payments.md` and `.env.example` for Paystack inline checkout scripts. |
-| `PAYSTACK_WEBHOOK_SECRET` | Secret hash to cryptographically verify incoming Paystack webhooks | Planned | Specified in `payments.md` and `.env.example` to prevent forged payment events. |
-| `SMTP_HOST` | SMTP server hostname | Required wherever email is sent | Read by `src/lib/email.ts`; Gmail uses `smtp.gmail.com`. |
-| `SMTP_PORT` | SMTP server port | Required wherever email is sent | Read by `src/lib/email.ts`; Gmail uses `465` with TLS or `587` with STARTTLS. |
-| `SMTP_SECURE` | Whether to use implicit TLS | Required wherever email is sent | `true` for port 465; `false` for port 587. |
-| `SMTP_USER` | SMTP login username | Required wherever email is sent | Secret, server-side only; Gmail address in this setup. |
-| `SMTP_PASSWORD` | SMTP login password or app password | Required wherever email is sent | Secret, server-side only; Gmail requires an App Password. |
-| `SMTP_FROM_EMAIL` | Verified sender address for outgoing email | Required wherever email is sent | Used as the `From` address by `src/lib/email.ts`. |
-| `SMTP_FROM_NAME` | Display name for outgoing email | Optional; defaults to `Tayhlor` | Used with `SMTP_FROM_EMAIL` in the `From` header. |
-| `GEMINI_API_KEY` | Google Gemini API key for document embeddings and FAQ answers | Planned | Specified in `faq-assistant.md` and `.env.example` for AI RAG pipeline execution. |
+| `POSTGRES_PRISMA_URL` | Connection string for runtime Prisma queries | **Required** | Referenced in `prisma/schema.prisma` (`url = env(...)`). |
+| `POSTGRES_URL_NON_POOLING` | Direct unpooled connection string for Prisma CLI and migrations | **Required** | Referenced in `prisma/schema.prisma` (`directUrl = env(...)`). |
+| `POSTGRES_URL` | Pooled runtime connection string for Vercel Postgres hosting | Optional locally | Documented in `.agents/rules/env.md` for production connection pooling. |
+| `POSTGRES_USER`, `POSTGRES_HOST`, `POSTGRES_PASSWORD`, `POSTGRES_DATABASE` | Individual Postgres credential components | Optional | Provided for reference in Vercel Postgres breakdowns. |
+| `RECORD_ENVIRONMENT` | Marker distinguishing `LIVE`, `TEST`, and `PREVIEW` records | Optional (defaults to `LIVE`) | Read in registration, adapter, tailor dashboard, rate limiter prefixing, and `scripts/purge-deleted-users.mjs`. |
+| `NEXTAUTH_URL` | Canonical base URL for Auth callbacks and password reset links | **Required** (in production) | Used by NextAuth and `/api/auth/password-reset`. |
+| `NEXTAUTH_SECRET` | Cryptographic secret used for NextAuth, verification handshakes, and HMAC reset tokens | **Required** | Read in `src/lib/auth.ts`, `src/lib/verification-token.ts`, and `src/lib/password-reset.ts`. |
+| `UPSTASH_REDIS_REST_URL` | Upstash Redis REST URL for shared rate-limit counters | Optional locally; **Required** in production | Read in `src/lib/rate-limit.ts` (uses in-memory fallback when omitted locally). |
+| `UPSTASH_REDIS_REST_TOKEN` | Upstash Redis REST token for shared rate-limit counters | Optional locally; **Required** in production | Read in `src/lib/rate-limit.ts`. |
+| `GOOGLE_CLIENT_ID` | Client ID for Google OAuth sign-in | Optional | Read in `src/lib/auth.ts` to enable the Google provider. |
+| `GOOGLE_CLIENT_SECRET` | Client Secret for Google OAuth sign-in | Optional | Read in `src/lib/auth.ts` with `GOOGLE_CLIENT_ID`. |
+| `PAYSTACK_SECRET_KEY` | Paystack secret key for verification and refunds | Planned | Documented in `.agents/rules/payments.md` and `.env.example`. |
+| `PAYSTACK_PUBLIC_KEY` | Paystack public key for client-side checkout | Planned | Documented in `.agents/rules/payments.md` and `.env.example`. |
+| `PAYSTACK_WEBHOOK_SECRET` | Secret hash for Paystack webhook signature verification | Planned | Documented in `.agents/rules/payments.md` and `.env.example`. |
+| `SMTP_HOST` | SMTP server hostname (e.g., `smtp.gmail.com` or Brevo relay) | **Required** where email is sent | Read in `src/lib/email.ts`. |
+| `SMTP_PORT` | SMTP server port (`465` TLS or `587` STARTTLS) | **Required** where email is sent | Read in `src/lib/email.ts`. |
+| `SMTP_SECURE` | Implicit TLS toggle (`true` for 465, `false` for 587) | **Required** where email is sent | Read in `src/lib/email.ts`. |
+| `SMTP_USER` | SMTP authentication username | **Required** where email is sent | Read in `src/lib/email.ts` (server-side secret). |
+| `SMTP_PASSWORD` | SMTP password or app password | **Required** where email is sent | Read in `src/lib/email.ts` (server-side secret). |
+| `SMTP_FROM_EMAIL` | Verified sender email address | **Required** where email is sent | Read in `src/lib/email.ts`. |
+| `SMTP_FROM_NAME` | Sender display name (defaults to `Tayhlor`) | Optional | Read in `src/lib/email.ts`. |
+| `GEMINI_API_KEY` | Google Gemini API key for FAQ embeddings and answers | Planned | Documented in `.agents/rules/faq-assistant.md` and `.env.example`. |
 
-*Security note: In accordance with `ENV-03` and `SEC-06`, actual secrets, credentials, and API keys are never committed to version control and must remain confined to local or deployment secret stores.*
+*Security note: In accordance with `ENV-03` and `SEC-06`, actual secrets, credentials, and API keys are never committed to version control and remain confined to `.env` or deployment secret stores.*
 
 ---
 
@@ -178,66 +177,66 @@ The table below lists all environment variables defined across the codebase, Pri
 The following functional boundaries are intentionally excluded from the Tayhlor application scope based on PRD Section 5.2 and architectural decisions:
 
 - **Multi-Tenancy and Multi-Shop SaaS**: Tayhlor is architected specifically for one tailoring business owned and managed by the tailor (`PRD 5.1`, `PRD 5.2`). It deliberately excludes tenant switching, multi-shop databases, or SaaS organization management.
-- **Marketplace or Tailor Discovery**: The application is not a directory or aggregator for discovering external tailors. It is a single-business management portal (`PRD 5.2`).
-- **Inventory and Raw Materials Management**: The app deliberately does not track fabric rolls, thread stock, buttons, zippers, or workshop equipment inventory (`PRD 5.2`).
-- **Accounting, Payroll, and Tax Operations**: Business bookkeeping, staff wage calculation, and statutory tax filing are excluded from the application scope (`PRD 5.2`).
-- **Native Mobile Applications**: Tayhlor is built strictly as a responsive web application and deliberately avoids native iOS or Android codebases (`PRD 5.2`, `REQ-04`).
-- **AI-Generated Pricing Quotes**: The application never generates, estimates, or suggests pricing. Every quoted total and proposed completion date must be explicitly entered by the tailor upon order acceptance (`PRD 5.2`, `FR-31`).
-- **Real-Time Instant Messaging**: Synchronous chat channels are omitted. Status communication occurs through dashboard tracking and transactional email updates (`PRD 5.2`, `FR-50`).
-- **Automated Refund Processing**: Payment refunds are not triggered automatically by software routines. The tailor processes refunds manually through the Paystack dashboard, then records the refund state in Tayhlor (`PRD 5.2`, `FR-46`).
-- **Secondary Payment Providers**: Integration with secondary payment platforms (e.g., Flutterwave) is excluded for v1. Paystack is the single supported provider (`PRD 5.2`, `payments.md`).
-- **Garment Reference Image Uploads**: Uploading style images, sketches, or fabric photographs is deferred to future versions (`PRD 5.2`, `REQ-02`).
-- **Courier and Shipping Delivery**: Garment collection is conducted physically at the shop for fitting and satisfactory inspection. Shipping and courier dispatch workflows are excluded (`PRD 5.2`).
+- **Marketplace or Tailor Discovery**: The application is not a directory or aggregator for discovering external tailors (`PRD 5.2`).
+- **Inventory and Raw Materials Management**: Does not track fabric rolls, thread stock, buttons, zippers, or workshop equipment inventory (`PRD 5.2`).
+- **Accounting, Payroll, and Tax Operations**: Business bookkeeping, staff wage calculation, and statutory tax filing are excluded (`PRD 5.2`).
+- **Native Mobile Applications**: Responsive web only (`PRD 5.2`, `REQ-04`).
+- **AI-Generated Pricing Quotes**: The application never generates or estimates pricing. Every quoted total and proposed completion date is explicitly entered by the tailor upon order acceptance (`PRD 5.2`, `FR-31`).
+- **Real-Time Instant Messaging**: Communication occurs through dashboard status updates and transactional email (`PRD 5.2`, `FR-50`, `FR-51`).
+- **Automated Refund Processing**: The tailor processes refunds manually in Paystack and records the refund state in Tayhlor (`PRD 5.2`, `FR-46`).
+- **Secondary Payment Providers**: Paystack is the single supported payment provider for v1 (`PRD 5.2`).
+- **Garment Reference Image Uploads & Courier Delivery**: Reference image uploads and courier dispatch workflows are excluded; collection is physical for fitting (`PRD 5.2`, `REQ-02`).
 
 ---
 
 ## 7. Known defects
 
-The following known defects and technical debt items were identified during the repository audit:
+The following known defects and architectural gaps have been verified in the current repository state:
 
-1. **Unimplemented Protected Navigation Routes Produce HTTP 404**
-   - **Location**: [`src/components/home/HeroActions.tsx`](file:///c:/Users/CECIL/Desktop/Tayhlor/src/components/home/HeroActions.tsx#L23-L33)
-   - **Description**: When a customer is signed in, the hero actions component presents navigation links to `/customer/orders` and `/customer/measurements`. Because neither page currently exists in `src/app/customer/`, clicking either link results in an unhandled Next.js 404 Not Found error.
-   - **Impact**: Authenticated users encounter broken links when attempting to access orders or measurements from the home page.
-   - **Consequence if Unresolved**: Users cannot navigate past the home screen into order or measurement workflows.
-   - **Status**: Verified.
+1. **Missing `businessId` Column for Multi-Shop Isolation**
+   - **Location**: [`prisma/schema.prisma`](prisma/schema.prisma) and [`src/app/tailor/dashboard/page.tsx`](src/app/tailor/dashboard/page.tsx)
+   - **Description**: While single-shop Tayhlor filters queries by `TAILOR` role and `recordEnvironment`, there is no `businessId` foreign key or session claim scoping `User`, `Order`, or `Payment` rows to a specific `Business` record.
+   - **Impact**: Acceptable for the single-shop v1 scope, but prevents multi-shop isolation if expanded beyond one shop.
 
-2. **NextAuth `newUser` Configuration Targets a Non-Existent Route**
-   - **Location**: [`src/lib/auth.ts`](file:///c:/Users/CECIL/Desktop/Tayhlor/src/lib/auth.ts#L16)
-   - **Description**: The NextAuth configuration declares `pages.newUser = '/customer/dashboard'`, but no dashboard page exists at `src/app/customer/dashboard/page.tsx`.
-   - **Impact**: If NextAuth routes a newly registered account to the designated new user path, the browser lands on an HTTP 404 page.
-   - **Consequence if Unresolved**: Disrupts the post-registration redirection experience for new users.
-   - **Status**: Verified.
+2. **No Dedicated Tailor Onboarding / Promotion UI**
+   - **Location**: [`src/app/api/auth/register/route.ts`](src/app/api/auth/register/route.ts)
+   - **Description**: Public registration intentionally hardcodes `role: 'CUSTOMER'` (`ACC-02`). There is currently no invite-code flow or owner bootstrap script to create or promote a `TAILOR` account without manual database access (e.g., via Prisma Studio).
 
-3. **Password Hashing Implementation Discrepancy with Security Rules**
-   - **Location**: [`src/lib/passwords.ts`](file:///c:/Users/CECIL/Desktop/Tayhlor/src/lib/passwords.ts#L1-L11) vs [`.agents/rules/security.md`](file:///c:/Users/CECIL/Desktop/Tayhlor/.agents/rules/security.md) (SEC-10)
-   - **Description**: Rule `SEC-10` specifies: *"Password hashing MUST use Argon2id with a maintained implementation. Each password MUST receive a unique salt. PROPOSED."* The current application code implements `bcryptjs` with 12 salt rounds.
-   - **Impact**: While `bcryptjs` provides industry-standard hashing, it deviates from the proposed project security rule specifying Argon2id.
-   - **Consequence if Unresolved**: Schema or security audits may flag an architectural divergence between rule definitions and implementation code.
-   - **Status**: Verified.
+3. **Password Hashing Algorithm Discrepancy with Proposed Security Rule (`SEC-10`)**
+   - **Location**: [`src/lib/passwords.ts`](src/lib/passwords.ts) vs [`.agents/rules/security.md`](.agents/rules/security.md)
+   - **Description**: Proposed rule `SEC-10` recommends Argon2id, whereas the current implementation uses `bcryptjs` with 12 salt rounds.
 
-4. **PgBouncer Parameter Incompatibility in Local PostgreSQL Environments**
-   - **Location**: [`prisma/schema.prisma`](file:///c:/Users/CECIL/Desktop/Tayhlor/prisma/schema.prisma#L10) and [`.env.example`](file:///c:/Users/CECIL/Desktop/Tayhlor/.env.example#L11)
-   - **Description**: The Prisma schema expects `POSTGRES_PRISMA_URL` to point to a pooled connection string. When `.env.example` documents `&pgbouncer=true`, developers copying this pattern into a direct local PostgreSQL setup without an active PgBouncer daemon will encounter handshake failures.
-   - **Impact**: New developers attempting local setup without removing the query parameter experience database connection errors.
-   - **Consequence if Unresolved**: Increases setup friction for new contributors not using managed cloud connection poolers.
-   - **Status**: Verified.
+4. **PgBouncer Parameter Compatibility in Local PostgreSQL Environments**
+   - **Location**: [`prisma/schema.prisma`](prisma/schema.prisma) and [`.env.example`](.env.example)
+   - **Description**: `.env.example` demonstrates `&pgbouncer=true` for Vercel Postgres pooled connections; developers running direct local PostgreSQL must omit that query parameter to avoid connection errors.
 
-5. **Absence of an Automated Test Framework**
-   - **Location**: [`package.json`](file:///c:/Users/CECIL/Desktop/Tayhlor/package.json)
-   - **Description**: `package.json` contains no automated test runner (such as Jest or Vitest) and no test script, despite project security rule `SEC-12` and PRD requirement `FR-04` mandating automated test coverage for authentication, role permissions, and route boundaries.
-   - **Impact**: Route permissions, boundary checks, and API validation must be verified manually.
-   - **Consequence if Unresolved**: Elevates the risk of regression in access control and authorization logic.
-   - **Status**: Verified.
+5. **Absence of an Automated Test Framework (`SEC-12`, `FR-04`)**
+   - **Location**: [`package.json`](package.json)
+   - **Description**: `package.json` does not yet include an automated test runner (such as Vitest or Jest) or automated tests covering every route, role permission, and ownership boundary.
+
+*(Resolved since earlier audits: `/customer/dashboard` and `/tailor/dashboard` 404s have been implemented; `SignOutButton` has been fixed to wait for server confirmation before redirecting so offline failures cannot leave an active database session behind; and PRD / rules files have been aligned to the 7-minute 6-digit verification code.)*
 
 ---
 
 ## 8. Branching & Pull Request Workflow Verification
 
-As verifiable proof of completing the task workflow requiring branch creation, code changes, pull request submission, and merging:
+- **Pull Request URL**: [Pull Request #1: Information Design & Fluid Typography](https://github.com/iheziececil3-byte/Ship-and-Found-Five-Task-The-Tayhlor-App/pull/1) (`feature01-information-design` -> `master`)
+- **Additional Feature Branch**: `feature/soft-gating` (demonstrating the Soft Gating alternative on registration and dashboard banner verification while keeping Hard Gating active on `master`).
 
-- **Pull Request URL**: [https://github.com/iheziececil3-byte/Ship-and-Found-Five-Task-The-Tayhlor-App/pull/1](https://github.com/iheziececil3-byte/Ship-and-Found-Five-Task-The-Tayhlor-App/pull/1)
-- **Feature Branch**: `feature01-information-design`
-- **Target Branch**: `master`
-- **Workflow Verified**: Created isolated feature branch, implemented design system and fluid typography tokens, opened GitHub Pull Request #1, and successfully merged into `master`.
+---
 
+## 9. Documentation
+
+- **Source of Truth & Rules**: [`AGENTS.md`](AGENTS.md), [`docs/tayhlor_prd_v0.4.md`](docs/tayhlor_prd_v0.4.md), and [`.agents/rules/`](.agents/rules/)
+- **Bootcamp Tasks & Defense Records**:
+  - [`Task-01-design-system/`](Task-01-design-system/) — Design tokens, color system, and typography setup
+  - [`Task 02- Scaffolding/`](Task%2002-%20Scaffolding/) — App scaffold and baseline setup
+  - [`Task-03-client-validation/`](Task-03-client-validation/) — Client-side validation & responsive typography evidence
+  - [`Task 04-server-security/`](Task%2004-server-security/) — Server validation, hashing benchmarks, rate limiting, and security interview answers
+  - [`Task-05-sessions-compliance-defence/`](Task-05-sessions-compliance-defence/) — Database sessions, gating defense, login/logout edge cases, retention matrix, privacy policies, owner interview, state management notes, and technical handbook
+
+---
+
+## Published Article
+
+- [The Email Sandbox Trap: Why I Had to Rip Out My Email Provider Mid-Build](https://www.linkedin.com/pulse/email-sandbox-trap-why-i-had-rip-out-my-provider-middle-cecil-ihezie-vpmze)
